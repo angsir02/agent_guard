@@ -1,0 +1,37 @@
+# 密钥
+.env
+.env.*
+!.env.example
+
+# 模型权重
+models/
+*.safetensors
+*.bin
+*.pkl
+
+# 数据（由 fetch_data.py 下载，CC BY 4.0，不随仓库分发）
+data/
+*.parquet
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 运行产物
+logs/
+*.log

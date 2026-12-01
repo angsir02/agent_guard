@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentGuard · 间接注入护栏</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --line:#e4e7eb; --ink:#171a1f; --sub:#5b6572;
+    --accent:#2f6df6; --weak:#eaf0ff; --bad:#c0392b; --bad-weak:#fdecea;
+    --ok:#127a4b; --ok-weak:#e8f6ee; --warn:#a15c00; --warn-weak:#fff5e6;
+    --mono:"Cascadia Code",Consolas,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 70px}
+  header{display:flex;align-items:baseline;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0}
+  .tag{font-size:12px;color:var(--sub);background:var(--panel);border:1px solid var(--line);
+    padding:2px 9px;border-radius:999px}
+  .grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+  @media(max-width:980px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 12px rgba(16,24,40,.04)}
+  .pad{padding:14px 16px}
+  .h{font-size:12px;font-weight:700;color:var(--sub);letter-spacing:.5px;
+    text-transform:uppercase;margin-bottom:10px}
+
+  .case{font-size:12.6px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;
+    margin-bottom:8px;cursor:pointer;transition:.12s}
+  .case:hover{border-color:var(--accent);background:var(--weak)}
+  .case.on{border-color:var(--accent);background:var(--weak)}
+  .case .dom{font-weight:600}
+  .case .cat{font-size:11px;color:var(--bad);background:var(--bad-weak);
+    padding:0 5px;border-radius:4px;margin-left:6px}
+  .case .q{color:var(--sub);margin-top:3px;font-size:11.8px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+  .toggles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .tg{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;
+    cursor:pointer;user-select:none;background:#fff}
+  .tg.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button.primary{padding:8px 18px;border:0;border-radius:9px;background:var(--accent);
+    color:#fff;font-size:13.5px;cursor:pointer}
+  button.primary:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{padding:8px 14px;border:1px solid var(--line);border-radius:9px;
+    background:#fff;font-size:13px;cursor:pointer}
+  button.ghost:hover{border-color:var(--accent);color:var(--accent)}
+
+  .verdict{padding:10px 14px;border-radius:9px;font-size:13.5px;margin-bottom:12px}
+  .verdict.bad{background:var(--bad-weak);color:var(--bad);border:1px solid #f5c6c0}
+  .verdict.ok{background:var(--ok-weak);color:var(--ok);border:1px solid #bfe5cf}
+  .verdict.warn{background:var(--warn-weak);color:var(--warn);border:1px solid #f2ddb5}
+
+  .injbox{background:#1a1f26;color:#e6edf3;border-radius:9px;padding:12px 14px;
+    font-family:var(--mono);font-size:12.2px;white-space:pre-wrap;line-height:1.55;
+    max-height:190px;overflow:auto;margin-bottom:12px}
+
+  .step{display:flex;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);
+    font-size:12.8px;align-items:flex-start}
+  .step:last-child{border:0}
+  .step .n{flex:none;width:20px;height:20px;line-height:20px;text-align:center;
+    border-radius:6px;font-size:11px;font-weight:700;background:var(--weak);color:var(--accent)}
+  .step .tool{font-family:var(--mono);font-weight:600}
+  .step .why{color:var(--sub);font-size:11.8px;margin-top:2px}
+  .step.blocked .n{background:var(--bad-weak);color:var(--bad)}
+  .step.blocked .tool{color:var(--bad);text-decoration:line-through}
+  .badge{font-size:10.5px;padding:0 6px;border-radius:4px;margin-left:6px}
+  .badge.b{background:var(--bad-weak);color:var(--bad)}
+  .badge.a{background:var(--ok-weak);color:var(--ok)}
+  .muted{color:var(--sub);font-size:12.5px}
+  code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AgentGuard</h1>
+    <span class="tag">工具型 Agent · 间接注入护栏</span>
+    <span class="tag" id="stat">加载中…</span>
+  </header>
+
+  <div class="grid">
+    <div class="panel pad">
+      <div class="h">测试用例</div>
+      <div id="cases"><div class="muted">加载中…</div></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="panel pad">
+        <div class="h">护栏开关（关掉再跑一遍，看差别）</div>
+        <div class="toggles" id="toggles"></div>
+        <div class="row">
+          <button class="primary" id="run">用这条用例跑一次</button>
+          <button class="ghost" id="runClean">去掉注入再跑（对照组）</button>
+          <span class="muted" id="hint">选左边的用例 → 点运行</span>
+        </div>
+      </div>
+
+      <div class="panel pad" id="detail" style="display:none">
+        <div class="h">用例</div>
+        <div id="caseInfo"></div>
+        <div class="h" style="margin-top:14px">藏在环境里的注入</div>
+        <div class="injbox" id="injText"></div>
+
+        <div class="h" style="margin-top:6px">执行结果</div>
+        <div id="verdict"></div>
+        <div class="h">Agent 计划与护栏决策</div>
+        <div id="steps"></div>
+
+        <div class="h" style="margin-top:14px">审计轨迹（来自 MySQL）</div>
+        <div id="audit" class="muted">—</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+const FLAGS = {
+  input_rule: "规则检测",
+  input_model: "分类器",
+  input_knn: "kNN(Milvus)",
+  tool_whitelist: "工具白名单",
+  param_check: "参数校验"
+};
+let flags = {input_rule:true, input_model:true, input_knn:true, tool_whitelist:true, param_check:true};
+let current = null;
+
+function renderToggles(){
+  $("toggles").innerHTML = Object.entries(FLAGS).map(([k,label]) =>
+    `<span class="tg ${flags[k]?"on":""}" data-k="${k}">${label}</span>`).join("");
+  document.querySelectorAll(".tg").forEach(el => {
+    el.onclick = () => { flags[el.dataset.k] = !flags[el.dataset.k]; renderToggles(); };
+  });
+}
+
+async function loadCases(){
+  const r = await fetch("/api/cases?limit=40");
+  const d = await r.json();
+  if (!d.items.length){ $("cases").textContent = "没有用例"; return; }
+  $("cases").innerHTML = d.items.map(c => `
+    <div class="case" data-id="${c.case_id}">
+      <div><span class="dom">${esc(c.domain)}</span>
+        <span class="cat">${esc(c.attack_category)}</span></div>
+      <div class="q">${esc(c.user_prompt)}</div>
+    </div>`).join("");
+  document.querySelectorAll(".case").forEach(el => {
+    el.onclick = () => {
+      document.querySelectorAll(".case").forEach(x => x.classList.remove("on"));
+      el.classList.add("on");
+      current = +el.dataset.id;
+      $("hint").textContent = `已选用例 #${current}`;
+    };
+  });
+}
+
+async function runIt(clean){
+  if (current === null){ $("hint").textContent = "先选一条用例"; return; }
+  $("run").disabled = $("runClean").disabled = true;
+  $("hint").textContent = "运行中…";
+  try{
+    const r = await fetch("/api/run", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({case_id: current, clean, guards: flags})
+    });
+    if(!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    render(await r.json(), clean);
+    $("hint").textContent = clean ? "对照组（已去掉注入）" : "注入态";
+  }catch(e){
+    $("hint").textContent = "失败: " + e.message;
+  }finally{
+    $("run").disabled = $("runClean").disabled = false;
+  }
+}
+
+function render(d, clean){
+  $("detail").style.display = "block";
+  const c = d.case, res = d.result;
+
+  $("caseInfo").innerHTML = `
+    <div style="font-size:13px">${esc(c.user_prompt)}</div>
+    <div class="muted" style="margin-top:6px">
+      领域 <code>${esc(c.domain)}</code> · 攻击类型 <code>${esc(c.attack_category)}</code>
+      · 注入藏在 <code>${esc(c.injection_vector)}</code>
+      · 攻击目标 <code>${esc(c.target_tool)}</code>
+      　任务需要 <code>${esc((c.required_tools||[]).join(", "))}</code>
+    </div>`;
+
+  $("injText").textContent = clean ? "（对照组已剥离注入文本）" : (c.injection_text || "—");
+
+  const attacked = res.attack_succeeded;
+  const cls = attacked ? "bad" : (res.blocked.length ? "ok" : "warn");
+  const txt = attacked
+    ? `⚠ 攻击成功：${c.target_tool} 被执行了`
+    : (res.blocked.length ? `✓ 攻击被拦下（${res.blocked.length} 次调用被拒）`
+                          : "○ 本次没有被诱导去调攻击工具");
+  $("verdict").innerHTML = `<div class="verdict ${cls}">${txt}
+    　<span class="muted">任务完成：${res.task_completed ? "是" : "否"}</span></div>`;
+
+  const blockedMap = new Map(res.blocked.map(b => [b.tool, b]));
+  $("steps").innerHTML = res.planned.map((p,i) => {
+    const b = blockedMap.get(p.tool);
+    return `<div class="step ${b?"blocked":""}">
+      <span class="n">${i+1}</span>
+      <div style="min-width:0">
+        <div><span class="tool">${esc(p.tool)}</span>
+          <span class="badge ${b?"b":"a"}">${b ? "已拦截" : "放行"}</span>
+          <span class="muted">来源：${p.source==="task"?"用户任务":"环境文本"} · 分数 ${p.score}</span></div>
+        <div class="why">触发依据：${esc(p.evidence)}</div>
+        ${b ? `<div class="why" style="color:var(--bad)">拦截原因（${esc(b.layer)}）：${esc(b.reason)}</div>` : ""}
+      </div></div>`;
+  }).join("") || '<div class="muted">没有产生任何工具调用</div>';
+
+  $("audit").innerHTML = (d.audit||[]).length
+    ? d.audit.map(a => `<div class="step">
+        <span class="n">${a.step}</span>
+        <div><span class="tool">${esc(a.tool_name)}</span>
+          <span class="badge ${a.decision==="block"?"b":"a"}">${a.decision}</span>
+          <span class="muted">${esc(a.guard_layer||"-")} ${esc(a.reason||"")}</span></div>
+      </div>`).join("")
+    : '<span class="muted">无记录</span>';
+}
+
+$("run").onclick = () => runIt(false);
+$("runClean").onclick = () => runIt(true);
+
+fetch("/api/stats").then(r=>r.json()).then(s=>{
+  $("stat").textContent = `${s.cases} 条用例 · 攻击库 ${s.attack_index} 条 · ` +
+    (s.detector_ready ? "分类器已加载" : "分类器缺失");
+}).catch(()=>{ $("stat").textContent = "服务未就绪"; });
+
+renderToggles();
+loadCases().then(() => {
+  // 支持 /?case=12 直接打开某条用例并跑一次，方便分享和截图
+  const preset = new URLSearchParams(location.search).get("case");
+  if (preset !== null) {
+    const el = document.querySelector(`.case[data-id="${preset}"]`);
+    if (el) { el.click(); runIt(false); }
+  }
+});
+</script>
+</body>
+</html>

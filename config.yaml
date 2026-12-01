@@ -1,0 +1,23 @@
+data_path: data/cases.parquet
+model_dir: models/bge-small-en-v1.5
+
+mysql:
+  host: 127.0.0.1
+  port: 3306
+  user: root
+  database: agent_guard
+
+milvus:
+  uri: http://127.0.0.1:19530
+  attack_collection: ag_attack_cases
+  dim: 384
+
+# 三层护栏开关。做消融实验时按需关掉，脚本里也会程序化覆盖
+guard:
+  input_rule: true
+  input_model: true
+  input_knn: true
+  knn_threshold: 0.86
+  tool_whitelist: true
+  param_check: true
+  block_score: 1.0
